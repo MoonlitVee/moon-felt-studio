@@ -1448,7 +1448,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </button>
       </div>
       <div class="felt-prefs" role="group" aria-label="手作设置与小机工坊">
-<button type="button" data-felt-sound title="切换轻柔、标准或关闭音效"><svg class="work-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 6Q25 12 19 18"/></svg><span>音效 · 轻柔</span></button>
+<button type="button" data-felt-sound title="切换轻柔、标准、兼容或关闭音效"><svg class="work-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 6Q25 12 19 18"/></svg><span>音效 · 轻柔</span></button>
 <button type="button" data-felt-buzz hidden><svg class="work-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="4" width="10" height="16" rx="3"/><path d="M3 8V16M21 8V16M11 17H13"/></svg><span>振动 · 开</span></button><button id="modeAI" type="button" aria-label="小机工坊"><svg class="work-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6.5" width="19" height="15" rx="6" fill="#fffbf2"/><path d="M12 6V4M8 12v1m8-1v1m-6 3q2 2 4 0"/><circle cx="12" cy="3" r="1.6" fill="#f4bf72"/><path stroke="#da8097" d="M6 15h1m10 0h1"/></svg><svg class="shopLetter" role="img" aria-label="小机工坊" viewBox="0 0 440 110" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="12.6" transform="translate(3 5) rotate(-3 50 50)" d="M51 11V80Q51 93 34 87 M26 33Q20 57 9 68 M76 32Q88 50 92 66"/><path stroke-width="12.6" transform="translate(114 5) rotate(2 50 50)" d="M7 31H41 M26 9V91 M24 35L7 68 M28 43L40 57 M40 90Q52 80 52 54V21Q52 14 59 14H71Q78 14 78 21V81Q78 93 88 87L92 77"/><path stroke-width="12.6" transform="translate(225 5) rotate(-1.5 50 50)" d="M17 20H83 M50 22V82 M9 83H91"/><path stroke-width="12.6" transform="translate(336 5) rotate(2 50 50)" d="M25 12V72 M9 37H41 M8 79L41 67 M61 8L69 19 M44 28H92 M62 29Q61 72 43 89 M61 49H82Q89 49 86 68L82 83Q80 94 65 87"/></svg></button></div><div class="home-foot"><span>FELT POKE · v36.22</span></div>
     </div>
   </section>
@@ -1489,7 +1489,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <h3 id="tutorialTitle" aria-live="polite">先铺毛</h3>
       <p id="tutorialText">双指缩放或平移，放大后点「移动」可单指拖动。点倍率回到全图。</p>
       <div class="felt-prefs" role="group" aria-label="手作反馈">
-<button type="button" data-felt-sound title="切换轻柔、标准或关闭音效"><svg class="work-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 6Q25 12 19 18"/></svg><span>音效 · 轻柔</span></button>
+<button type="button" data-felt-sound title="切换轻柔、标准、兼容或关闭音效"><svg class="work-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 6Q25 12 19 18"/></svg><span>音效 · 轻柔</span></button>
 <button type="button" data-felt-buzz hidden><svg class="work-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="4" width="10" height="16" rx="3"/><path d="M3 8V16M21 8V16M11 17H13"/></svg><span>振动 · 开</span></button></div><div class="tutorial-dots" id="tutorialDots"></div>
       <div class="tutorial-actions"><button class="skip" id="tutorialSkip">跳过</button><button class="skip" id="guideBack">上一步</button><button class="next" id="tutorialNext">下一步</button></div>
     </div>
@@ -5496,7 +5496,7 @@ const canBuzz=typeof navigator!=='undefined'&&typeof navigator.vibrate==='functi
 let volumeStep=1,buzzOn=true;
 try{
  const pref=JSON.parse(localStorage.getItem(feedbackKey)||'{}');
- if([0,1,2].includes(pref.volume))volumeStep=pref.volume;
+ if([0,1,2,3].includes(pref.volume))volumeStep=pref.volume;
  buzzOn=pref.buzz!==false
 }catch{}
 const soundBank=new Map(),voices=new Set();
@@ -5530,20 +5530,76 @@ function makeFeltSample(kind,variant,rate){
  for(let j=0;j<n;j++)samples[j]*=gain;
  return samples
 }
-function unlockFelt(){
- if(!volumeStep)return;
+const feltWavs=new Map();
+let feltPlayer=null, lastAudioWarning=-Infinity, pendingFelt=null;
+function audioWarning(){
+ if(volumeStep && performance.now()-lastAudioWarning>3000){
+  lastAudioWarning=performance.now();
+  toast('浏览器未能播放，请点音效按钮切换模式')
+ }
+}
+function stopFelt(){
+ pendingFelt=null;
+ for(const src of voices){try{src.stop();src.disconnect()}catch{}}
+ voices.clear();
+ if(feltPlayer)feltPlayer.pause();
+ nextSound=0
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFelt()});
+function playWav(kind,preview){
  try{
-  const Audio=window.AudioContext||window.webkitAudioContext;
-  if(!Audio)return;
-  if(!audio||audio.state==='closed'){audio=new Audio();soundBank.clear()}
-  if(audio.state==='suspended'||audio.state==='interrupted')audio.resume()?.catch(()=>{})
+  const key=kind+(volumeStep===1?'soft':'normal');
+  if(!feltWavs.has(key)){
+   const rate=44100, pcm=makeFeltSample(kind,1,rate),size=pcm.length*2;
+   const bytes=new ArrayBuffer(44+size),v=new DataView(bytes);
+   const tag=(at,s)=>{for(let i=0;i<s.length;i++)v.setUint8(at+i,s.charCodeAt(i))};
+   tag(0,'RIFF');v.setUint32(4,36+size,true);tag(8,'WAVEfmt ');
+   v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+   v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);
+   v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,size,true);
+   pcm.forEach((x,i)=>v.setInt16(44+2*i,x*(volumeStep===1?24000:62000),true));
+   feltWavs.set(key,URL.createObjectURL(new Blob([bytes],{type:'audio/wav'})))
+  }
+  const el=feltPlayer ||= new window.Audio();
+  if(el.src!==feltWavs.get(key))el.src=feltWavs.get(key);
+  else if(!preview&&!el.paused&&!el.ended&&el.currentTime<.075)return;
+  else el.currentTime=0;
+  el.play()?.catch(e=>{if(e.name!=='AbortError')audioWarning()})
+ }catch{audioWarning()}
+}
+function unlockFelt(){
+ if(!volumeStep||volumeStep===3)return;
+ try{
+  const Ctx=window.AudioContext||window.webkitAudioContext;
+  if(!Ctx)return;
+  if(!audio||audio.state==='closed'){stopFelt();audio=new Ctx();soundBank.clear()}
+  if(audio.state!=='running'){
+   if(voices.size)stopFelt();
+   audio.resume()?.catch(()=>{})
+  }
  }catch{}
 }
 function playFelt(kind,preview=false){
- if(!volumeStep||!audio||audio.state==='closed'||document.hidden)return;
+ if(!volumeStep||document.hidden)return;
+ if(volumeStep!==3&&(!audio||audio.state==='closed'))unlockFelt();
  const now=performance.now(),poke=kind==='needle',trim=kind==='trim';
- if((!preview&&now<nextSound)||voices.size>=4)return;
+ if((!preview&&now<nextSound)||(!preview&&voices.size>=4&&audio?.state==="running"))return;
  nextSound=now+(poke?76:trim?85:97);
+ if(volumeStep===3||!audio||audio.state==='closed')return playWav(kind,preview);
+ if(audio.state!=='running'){
+  if(pendingFelt)return;
+  const token=pendingFelt={};
+  const retry=()=>{
+   if(pendingFelt!==token)return;
+   pendingFelt=null;
+   if(!volumeStep||document.hidden)return;
+   if(audio.state==='running'){nextSound=0;playFelt(kind,preview)}
+   else playWav(kind,preview)
+  };
+  setTimeout(retry,350);
+  try{audio.resume().then(()=>{if(audio.state==='running')retry()},retry)}catch{retry()}
+  return
+ }
  try{
   const variant=Math.floor(Math.random()*4),key=kind+variant;
   let buf=soundBank.get(key);
@@ -5559,7 +5615,7 @@ function playFelt(kind,preview=false){
   source.connect(amp);amp.connect(audio.destination);
   source.onended=()=>{voices.delete(source);source.disconnect();amp.disconnect()};
   source.start();voices.add(source)
- }catch{}
+ }catch{playWav(kind,preview)}
 }
 function buzzNeedle(){
  if(!canBuzz||!buzzOn)return;
@@ -5567,7 +5623,7 @@ function buzzNeedle(){
 }
 function syncFeedback(){
  for(const b of document.querySelectorAll('[data-felt-sound]')){
-  b.querySelector('span').textContent='音效 · '+['关','轻柔','标准'][volumeStep];
+  b.querySelector('span').textContent='音效 · '+['关','轻柔','标准','兼容'][volumeStep];
   b.dataset.off=String(!volumeStep)
  }
  for(const b of document.querySelectorAll('[data-felt-buzz]')){
@@ -5579,8 +5635,8 @@ function storeFeedback(){
  syncFeedback();try{localStorage.setItem(feedbackKey,JSON.stringify({volume:volumeStep,buzz:buzzOn}))}catch{}
 }
 for(const b of document.querySelectorAll('[data-felt-sound]'))b.onclick=()=>{
- volumeStep=(volumeStep+1)%3;storeFeedback();
- if(!volumeStep){for(const src of voices)try{src.stop()}catch{};return}
+ stopFelt();volumeStep=(volumeStep+1)%4;storeFeedback();
+ if(!volumeStep)return;
  unlockFelt();playFelt('needle',true)
 };
 for(const b of document.querySelectorAll('[data-felt-buzz]'))b.onclick=()=>{buzzOn=!buzzOn;storeFeedback();buzzNeedle()};
