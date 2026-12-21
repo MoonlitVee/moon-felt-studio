@@ -5545,7 +5545,21 @@ function stopFelt(){
  if(feltPlayer)feltPlayer.pause();
  nextSound=0
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFelt()});
+// A backgrounded context can report running while its output is silent.
+// Recreate it on the next interaction, without reloading the workbench.
+function releaseFeltAudio(){
+ stopFelt();
+ nextImpact=0;
+ const previous=audio;
+ audio=null;
+ soundBank.clear();
+ if(previous&&previous.state!=='closed'){
+  try{previous.close()?.catch(()=>{})}catch{}
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseFeltAudio()});
+window.addEventListener('pagehide',releaseFeltAudio);
+window.addEventListener('pageshow',e=>{if(e.persisted)releaseFeltAudio()});
 function playWav(kind,preview){
  try{
   const key=kind+(volumeStep===1?'soft':'normal');
@@ -5568,10 +5582,11 @@ function playWav(kind,preview){
  }catch{audioWarning()}
 }
 function unlockFelt(){
- if(!volumeStep||volumeStep===3)return;
+ if(!volumeStep||volumeStep===3||document.hidden)return;
  try{
   const Ctx=window.AudioContext||window.webkitAudioContext;
   if(!Ctx)return;
+  if(audio?.state==='interrupted')releaseFeltAudio();
   if(!audio||audio.state==='closed'){stopFelt();audio=new Ctx();soundBank.clear()}
   if(audio.state!=='running'){
    if(voices.size)stopFelt();
