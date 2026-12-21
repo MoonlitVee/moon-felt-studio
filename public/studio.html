@@ -2804,14 +2804,21 @@ function moonThread(g,guide=false){
  g.restore()
 }
 function moonSmile(g){
+ const dark=(x,y)=>{const q=g.getTransform().transformPoint({x,y});
+  if(g.canvas!==c)return darkWoolAt(finishedWool,q.x/g.canvas.width,q.y/g.canvas.height);
+  const d=g.getImageData(q.x-3,q.y-3,7,7).data;let light=0;
+  for(let i=0;i<d.length;i+=4)light+=.213*d[i]+.715*d[i+1]+.072*d[i+2];
+  return light<145*49
+ };
  g.save();g.lineCap='round';
  for(const side of [-1,1]){
   const x=380+side*79;
   g.fillStyle='#f19aac';g.beginPath();g.ellipse(380+side*105,447,24,12,side*.09,0,7);g.fill();
+  if(dark(x,419)){g.fillStyle='#fff4de';g.beginPath();g.ellipse(x,419,17,20,0,0,7);g.fill()}
   g.fillStyle='#533c49';g.beginPath();g.ellipse(x,419,13,16,0,0,7);g.fill();
   g.fillStyle='#fffaf3';g.beginPath();g.arc(x-4,414,4.5,0,7);g.fill()
  }
- g.strokeStyle='#533c49';g.lineWidth=6.5;g.beginPath();g.moveTo(360,437);g.bezierCurveTo(363,448,375,448,380,438);g.bezierCurveTo(385,448,397,448,400,437);g.stroke();g.restore()
+ g.strokeStyle=dark(380,441)?'#fff4de':'#533c49';g.lineWidth=6.5;g.beginPath();g.moveTo(360,437);g.bezierCurveTo(363,448,375,448,380,438);g.bezierCurveTo(385,448,397,448,400,437);g.stroke();g.restore()
 }
 function drawMoonOverlay(){
  if(mode!=='moon')return;
@@ -3287,7 +3294,7 @@ function changePile(next){
   document.getElementById('charmShot').src=lastCharmImage;
   document.getElementById('charmEdge').src=lastCharmImage;updateCharmAttachPoint();
  }catch{pile=old;finishedWool=oldCanvas;lastCharmImage=oldURL;toast('换绒感失败，已保留原样')}
- syncPile();noteFinishEdit()
+ syncPile();renderAccessoryLive();noteFinishEdit()
 }
 document.querySelectorAll('[data-pile]').forEach(b=>b.onclick=()=>changePile(b.dataset.pile));
 // Keep a separate pigment weight per pixel. Later hand-painted strokes
@@ -3529,6 +3536,77 @@ function partImage(a){
  if(!lashAssets.has(key))lashAssets.set(key,lashPatch(['lashOne','lashTwo','lashThree'].indexOf(a.kind)+1,a.lid));
  return lashAssets.get(key)
 }
+// Sample the unadorned wool, never the mat, blush, or another feature.
+const woolSamples=new WeakMap(),threadImages=new Map();
+function darkWoolAt(body,x,y){
+ if(!body||!body.width||body.complete===false)return false;
+ const key=body.currentSrc||body.src||'';
+ let sample=woolSamples.get(body);
+ if(!sample||sample.key!==key){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=96;
+  const g=canvas.getContext('2d');
+  try{g.drawImage(body,0,0,96,96);sample={key,data:g.getImageData(0,0,96,96).data}}
+  catch{return false}
+  woolSamples.set(body,sample)
+ }
+ const d=sample.data,cx=Math.floor(x*96),cy=Math.floor(y*96);
+ let mass=0,dark=0;
+ for(let j=cy-3;j<=cy+3;j++)for(let i=cx-4;i<=cx+4;i++){
+  if(i<0||i>=96||j<0||j>=96)continue;
+  const p=4*(j*96+i),alpha=d[p+3];
+  if(alpha<70)continue;
+  mass+=alpha;
+  if(.213*d[p]+.715*d[p+1]+.072*d[p+2]<145)dark+=alpha
+ }
+ return !mass||dark<mass*.18?0:dark<mass*.82?2:1
+}
+function needsThread(a,body,w){
+ return !a.tint&&facialPart(a.kind)&&pairTypes[a.kind]!=='腮红'&&a.kind!=='pinknose'&&
+ darkWoolAt(body,.5+(a.dx||0)/w,.5+((a.dy||0)-1.2)/w)
+}
+function contrastThread(a,img,tone){
+ const key=a.kind+':'+(a.lid||'')+':'+tone;
+ if(threadImages.has(key))return threadImages.get(key);
+ const cv=document.createElement('canvas');cv.width=cv.height=168;
+ const g=cv.getContext('2d');
+ const solid=tone===2||['eyes','sparkEye','doteyes','beannose','trinose','tongue'].includes(a.kind);
+ const r=solid?4.6:1.25;
+ for(let i=0;i<12;i++){
+  const u=i*Math.PI/6;
+  g.drawImage(img,Math.cos(u)*r,Math.sin(u)*r,168,168)
+ }
+ g.globalCompositeOperation='source-in';
+ const yarn=g.createLinearGradient(0,49,0,116);yarn.addColorStop(0,'#fff9e9');yarn.addColorStop(1,'#f4dfca');
+ g.fillStyle=yarn;g.fillRect(0,0,168,168);
+ g.globalCompositeOperation='source-over';
+ if(solid)g.drawImage(img,0,0,168,168);
+ const src=cv.toDataURL();threadImages.set(key,src);return src
+}
+function fitThread(el,a,body,w){
+ const img=el?.querySelector('img');
+ if(!img||!facialPart(a.kind))return;
+ const base=partImage(a);
+ if(!base)return;
+ const tone=needsThread(a,body,w);
+ if(!tone){if(img.getAttribute('src')!==base)img.src=base;return}
+ const key=a.kind+':'+(a.lid||'')+':'+tone;
+ let src=threadImages.get(key);
+ if(!src){
+  if(img.getAttribute('src')!==base){img.onload=()=>{img.onload=null;fitThread(el,a,body,w)};img.src=base;return}
+  if(!img.complete||!img.naturalWidth){
+   img.onload=()=>{img.onload=null;fitThread(el,a,body,w)};return
+  }
+  src=contrastThread(a,img,tone)
+ }
+ if(img.getAttribute('src')!==src)img.src=src
+}
+function fitThreads(wrap,list,body=document.getElementById('charmShot'),w=window.innerWidth<=640?172:186){
+ if(!body||!wrap)return;
+ const run=()=>Array.from(wrap.children).forEach((el,i)=>{if(list[i])fitThread(el,list[i],body,w)});
+ if(!body.complete){body.addEventListener('load',()=>{if(wrap.isConnected&&wrap._threadList===list)run()},{once:true});wrap._threadList=list}
+ else{wrap._threadList=list;run()}
+}
+
 function partMarkup(a){
  const src=partImage(a);
  return src?'<img draggable="false" alt="" src="'+src+'">':accessorySvg(a.kind)
@@ -3763,6 +3841,7 @@ function paintParts(wrap,list,selected=null){
     el.style.setProperty('--acc-x',a.dx+'px'); el.style.setProperty('--acc-y',a.dy+'px'); el.style.setProperty('--acc-r',a.rotation+'deg'); el.style.setProperty('--acc-s',a.scale); el.style.setProperty('--acc-fx',(a.flipX||1)*scarfFactor(a));
     el.innerHTML=partMarkup(a); wrap.appendChild(el);
   }
+  fitThreads(wrap,list);
 
 }
 function accessoryStageMarkup(item){
@@ -4698,6 +4777,7 @@ function renderCabinet(){
     const label=(item.mode==='photo'?'照片款':item.template?templateLabel(item.template):'手作款')+' · '+fmtKeyShape(item.keyShape);
     const hp=hardwarePalette[item.keyColor]||hardwarePalette.silver;
     card.innerHTML=`<div class="cab-stage" data-resin-color="${hardwarePalette[item.keyColor]?item.keyColor:'silver'}" style="--metal:${hp.base};--metal-light:${hp.light};--metal-dark:${hp.dark}" data-keyshape="${item.keyShape||'clasp'}" data-hook="${item.hookPos||'center'}" data-edge="${item.edgeStyle||'felt'}" data-detail-style="${item.detailStyle||'wool'}"><div class="hardware"></div><div class="connector-link" aria-hidden="true"></div><div class="felt-loop" aria-hidden="true"></div><img class="charm-edge" src="${item.charm}" alt="" aria-hidden="true"><img class="charm-shot" src="${item.charm}" alt="藏品预览">${item.top?`<img class="charm-top" src="${item.top}" alt="" aria-hidden="true">`:''}${accessoryStageMarkup(item)}</div><div class="cab-actions"><button class="primary" data-load="${item.id}"></button><button data-del="${item.id}" aria-label="移走藏品">移走</button></div>`;
+    fitThreads(card.querySelector('.charm-accessory'),item.accessories||[],card.querySelector('.charm-shot'),item.previewSize||186);
     const plaque=card.querySelector('[data-load]');
     plaque.toggleAttribute("data-verbatim",!!item.name);plaque.textContent=item.name||pieceLabel(item);
     plaque.title=label+' · '+fmtKeyColor(item.keyColor)+' · '+fmtHook(item.hookPos||'center')+' · '+fmtEdge(item.edgeStyle||'felt');
@@ -5036,7 +5116,7 @@ function movePreview(e){
   p.a.dx=clamp(p.dx+dx,-76,76);p.a.dy=clamp(p.dy+dy,-82,82);
   guidePlacement(p);
   const el=accLayer.querySelector('[data-acc-id="'+p.a.id+'"]');
-  if(el){el.style.setProperty('--acc-x',p.a.dx+'px');el.style.setProperty('--acc-y',p.a.dy+'px')}
+  if(el){el.style.setProperty('--acc-x',p.a.dx+'px');el.style.setProperty('--acc-y',p.a.dy+'px');fitThread(el,p.a,document.getElementById('charmShot'),window.innerWidth<=640?172:186)}
 }
 function endPreview(e){
   const p=previewGesture;if(!p||p.id!==e.pointerId)return;
@@ -5241,7 +5321,8 @@ async function composeSticker(withChain,entry=null,rig=null){
    const svg=accessorySvg(a.kind);if(!svg)continue;
    src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" '));
   }
-  const patch=await load(src);
+  let patch=await load(src);
+  const tone=needsThread(a,body,w);if(tone)patch=await load(contrastThread(a,patch,tone));
   g.save();g.translate(a.dx||0,top+w/2+(a.dy||0)-1.2);g.rotate((a.rotation||0)*Math.PI/180);
   g.scale((a.scale||1)*(a.flipX||1)*scarfFactor(a),a.scale||1);g.shadowColor='#57374f40';g.shadowBlur=3;g.shadowOffsetY=3;
   if(wideFit(a.kind))g.drawImage(patch,-48,-24,96,48);else g.drawImage(patch,-21,-21,42,42);g.restore()
