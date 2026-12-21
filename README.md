@@ -1,12 +1,56 @@
-# 🌙 月亮戳戳铺 · Felt Poke Studio
+# 🌙 Moonlit Felt Studio · 月亮戳戳铺
+
+[English](#english) · [中文](#中文) · [Download ZIP / 下载游戏](https://github.com/MoonlitVee/moon-felt-studio/archive/refs/heads/main.zip)
+
+<p align="center"><img src="./felt-fox.gif" width="240" alt="A felt fox in a striped scarf · 戴条纹围巾的小狐狸"></p>
+
+## English
+
+Make a fluffy little charm in your browser. Start with a fox, sketch a shape, or turn a photo of your pet into a tiny keepsake.
+
+**Play offline** — Download the ZIP above, extract the whole folder and open **`public/studio.html`** in a desktop browser. Keep the font files alongside it. No installation, account or AI key needed for solo play. Some phones only preview local HTML. Use a desktop browser or a hosted copy if the buttons do not respond.
+
+**Language** — The game starts in Chinese for Chinese-language browsers and in English otherwise. Tap **EN** or **中文** at the top right of the home screen to switch. Your choice stays in this browser.
+
+### Make the fox in the picture
+
+1. Choose **Free play → Fox**. Tap **Wool → Match** to follow the orange and white pattern, or pick your own colors.
+2. Drag **Lay wool** inside the outline. Switch to **Felt** and rub over the fibers to pack them down. Trace the edge with **Trim** or leave it fuzzy.
+3. Tap **See my charm** or **Finish**. Under **Style → Extras**, add a scarf. Drag to adjust it and tap outside to deselect.
+4. Choose a clasp in **Basics**. Save to your shelf, export a PNG or swinging GIF, or make a card with a personal note.
+
+For a photo, use **Tools → Photo colors** to sample the original colors. For a sketch, start near a purple endpoint to join strokes. If sound goes quiet, try **Sound → Compat**.
+
+### Bring a buddy
+
+- **Offline** — Open **AI Buddy → Felt together**, choose a shape, then invite Needle on the mat. Try **I lay, you felt** or **Half each**. Needle is a built-in helper.
+- **Gifts** — Try **Surprise me → Open a sample gift**. You can also copy an invitation, send it to your AI, then paste its JSON recipe back into the game.
+- **Live AI** — Requires a private deployment and an MCP client. Your download does not include a connected AI. Live invitations and wake-ups can use model quota. Messages from your buddy stay in their original language.
+
+**Back up before moving** — Open **My shelf → Backup** before changing browsers, devices or site addresses. Drafts, original photos and replays are excluded. Keep the backup private because it includes personal notes.
+
+<details>
+<summary>Developer setup for a private AI workshop</summary>
+
+Host the contents of `public/` with `/studio.html`, `/api/*` and `/mcp` on the same origin. Protect both the frontend and the endpoints with host authentication. Each database represents a single shared workbench. Do not expose it to the public or share a database between owners.
+
+Bind a fresh Cloudflare D1 database as `DB` and run `drizzle/0000_nifty_skrulls.sql`. Keep `worker/felt.js` and `worker/events.js` together. After authentication and before serving static assets, route API and MCP requests to `handle(request, env.DB)` from `worker/felt.js`. See the code sample below.
+
+Connect your client to the authenticated `/mcp`. Check for `look_at_felt`, `work_felt` and `say_in_room`. A room starts inactive. Invite a buddy from the mat and keep the tab visible. Rooms last up to an hour. A new invite replaces the previous room. Photo projects stay local.
+
+For optional `felt.turn.ready` notifications, use a supported client. Inspect the workbench first. Ignore missing or stale turn IDs, inactive, expired or paused rooms and pending batches. Treat player notes as game chat. Use the latest revision for at most one write per turn. Avoid polling. Use the player's language for messages and preserve the exact option identifiers returned by the tools.
+
+Run `node verify.mjs`, `node verify-tiles.mjs` and `node verify-studio.mjs` with Node.js 24. Game code is MIT licensed. Font licenses are linked below.
+
+</details>
+
+## 中文
+
+首页右上角点 **EN / 中文** 可以切换语言，浏览器会记住选择。
 
 在浏览器里铺一层羊毛，一针一针戳出自己的小挂件。你可以照着家里的小狗做一只，也可以给一朵云戴上圆眼镜，再决定今天要不要下雨。
 
-<p align="center">
-  <img src="./felt-fox.gif" width="272" alt="一只戴着紫色条纹围巾、挂在粉色兔兔扣上的羊毛毡小狐狸">
-  <br>
-  <sub>今天出炉的是一只把围巾系得很认真的小狐狸。</sub>
-</p>
+
 
 **[下载游戏 ZIP](https://github.com/MoonlitVee/moon-felt-studio/archive/refs/heads/main.zip)** · [第一次怎么玩](#第一次怎么玩) · [和小机一起戳](#和小机一起戳) · [开发与接入](#开发与接入)
 
